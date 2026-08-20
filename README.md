@@ -8,6 +8,7 @@ An n8n automation that finds local B2B leads from Google Maps through Apify, qua
 
 - [n8n workflow export](workflow.json) - credential-free workflow template
 - [Setup guide](docs/SETUP.md) - step-by-step rebuild and import instructions
+- [Security notes](docs/SECURITY.md) - public-safety and credential hygiene checklist
 - [Workflow export checklist](docs/WORKFLOW_EXPORT_CHECKLIST.md) - safety checklist before publishing exports
 - [Sample lead output](sample-data/sample-leads.csv) - fabricated example output
 - [Workflow screenshot](screenshots/workflow-overview.png) - n8n canvas overview
@@ -93,6 +94,14 @@ The workflow uses `company_name` as the match key for append-or-update behavior.
 
 ---
 
+## Important Design Decision
+
+The workflow stores qualified leads in Google Sheets instead of sending outreach automatically.
+
+This keeps the automation useful for research and prioritization while avoiding unsolicited automated sending. A human can review the AI score, fit reason, and outreach opener before deciding which leads to contact.
+
+---
+
 ## Setup
 
 ### Requirements
@@ -133,6 +142,8 @@ The HTTP Request node uses those values to call the Apify Google Maps actor.
 - The sheet screenshot is blurred because lead data can include phone numbers, websites, and business contact details.
 - Review any newly exported n8n workflow before publishing it.
 
+See [docs/SECURITY.md](docs/SECURITY.md) for the public-safety checklist.
+
 ---
 
 ## What This Project Demonstrates
@@ -153,6 +164,16 @@ The HTTP Request node uses those values to call the Apify Google Maps actor.
 - Add email enrichment through a third-party enrichment API
 - Send high-fit leads to Slack or email
 - Push qualified leads into HubSpot, Pipedrive, or Notion
+
+---
+
+## Limitations
+
+- This is a portfolio automation demo, not a production lead-generation platform.
+- Lead data from Google Maps or Apify should be reviewed for accuracy before outreach.
+- The workflow does not verify email deliverability.
+- The AI-generated outreach opener should be reviewed by a human before use.
+- Real prospect data should not be published in screenshots or sample files.
 
 ---
 

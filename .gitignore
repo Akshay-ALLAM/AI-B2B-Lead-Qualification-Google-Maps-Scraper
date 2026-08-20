@@ -1,10 +1,13 @@
 # Secrets and local config
 .env
 .env.*
+*.env
 credentials.json
 credentials/
 *.credentials.json
 n8n-credentials*.json
+tokens/
+secrets/
 
 # Local n8n runtime
 .n8n/
@@ -30,4 +33,5 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.bak
+*.secret
 ~$*
