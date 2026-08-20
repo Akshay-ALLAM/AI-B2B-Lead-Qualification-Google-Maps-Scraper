@@ -1,60 +1,55 @@
 # AI B2B Lead Qualification & Google Maps Scraper
 
-An n8n automation that finds local B2B leads from Google Maps through Apify, qualifies each business with Mistral AI, generates a personalized outreach opener, and saves the results into Google Sheets.
+An AI-powered lead research workflow built with **n8n, Apify, Mistral AI, Google Sheets, JSON parsing, and append-or-update logic**.
 
-> Built with **n8n - Apify - Mistral AI - Google Sheets**
+The workflow takes a target city and business category, collects Google Maps business leads through Apify, cleans the results, asks Mistral AI to score company fit and generate an outreach opener, then stores the qualified leads in Google Sheets.
 
-## Project Assets
-
-- [n8n workflow export](workflow.json) - credential-free workflow template
-- [Setup guide](docs/SETUP.md) - step-by-step rebuild and import instructions
-- [Security notes](docs/SECURITY.md) - public-safety and credential hygiene checklist
-- [Workflow export checklist](docs/WORKFLOW_EXPORT_CHECKLIST.md) - safety checklist before publishing exports
-- [Sample lead output](sample-data/sample-leads.csv) - fabricated example output
-- [Workflow screenshot](screenshots/workflow-overview.png) - n8n canvas overview
-- [Google Sheets output screenshot](screenshots/google-sheets-output.jpg) - blurred sheet output preview
-
-> **Workflow note:** `workflow.json` is a scrubbed public export. Replace the `YOUR_...` placeholders with your own Apify token, Google Sheet ID, tab ID, and n8n credentials after importing.
+> This is a portfolio automation demo. Screenshots and sample records are redacted or fabricated, and the workflow export is scrubbed for public GitHub use.
 
 ---
 
-## What It Does
+## Demo
 
-This workflow turns a simple target search into a lead sheet:
+![n8n workflow overview](screenshots/workflow-overview.png)
 
-```text
-Manual trigger
-  -> Set city, sector keyword, country, max results
-  -> Call Apify Google Maps scraper
-  -> Clean business fields
-  -> Ask Mistral AI to qualify each company
-  -> Parse AI JSON output
-  -> Append or update rows in Google Sheets
-```
+The workflow canvas shows the full automation path from search setup to Apify extraction, AI qualification, and Google Sheets storage.
 
-For each business, the sheet stores:
+### Output Example
 
-- company name
-- city
-- address
-- phone
-- email, when available
-- website
-- category
-- Google rating
-- review count
-- AI company fit score
-- AI company fit reason
-- outreach message
-- lead status
+![Blurred Google Sheets output with qualified B2B leads](screenshots/google-sheets-output.jpg)
+
+The output example shows a Google Sheets lead table with blurred lead rows. Do not publish real prospect data, phone numbers, emails, or private customer lists.
 
 ---
 
-## Who This Helps
+## Problem
 
-This is useful for freelancers, agencies, SaaS teams, consultants, and local service providers who need a repeatable way to build prospect lists without manually checking each Google Maps result.
+Building a B2B prospect list manually is slow. A person has to search Google Maps, open each business profile, copy contact fields, check whether the company fits the offer, and write a first outreach message.
 
-| Sector | Example search |
+That process is repetitive, difficult to scale, and easy to make inconsistent.
+
+---
+
+## Solution
+
+This automation creates a lightweight AI lead research layer:
+
+1. Define the target city, country, business sector, and max results.
+2. Run an Apify Google Maps actor from n8n.
+3. Normalize business fields into a clean lead schema.
+4. Ask Mistral AI to score company fit and explain the reason.
+5. Parse the AI response into structured fields.
+6. Append or update the lead row in Google Sheets.
+
+---
+
+## Use Case
+
+The workflow is useful for freelancers, agencies, SaaS teams, consultants, and local service providers who need a repeatable way to build prospect lists before manual outreach.
+
+Example searches:
+
+| Sector | Example Search |
 | --- | --- |
 | Construction | `roofers London` |
 | Real estate | `real estate agencies Dubai` |
@@ -64,21 +59,71 @@ This is useful for freelancers, agencies, SaaS teams, consultants, and local ser
 | Beauty and wellness | `spas Los Angeles` |
 | Automotive | `garages Manchester` |
 
-If a business has a Google Maps listing, this workflow can collect it, score it, and prepare first-touch outreach.
+If a business has a Google Maps listing, this workflow can collect it, score it, and prepare a first-touch outreach opener.
+
+---
+
+## Workflow Export
+
+Full public-safe n8n export:
+
+- [workflow.json](workflow.json)
+
+The workflow file keeps the real node structure and routing logic, but private Apify tokens, Google Sheet IDs, tab IDs, credential IDs, and n8n instance IDs are replaced with `YOUR_*` placeholders.
 
 ---
 
 ## Workflow Overview
 
-![n8n workflow overview showing manual trigger, edit fields, Apify HTTP request, data cleanup, Mistral AI qualification, output parser, and Google Sheets append/update node.](screenshots/workflow-overview.png)
+![Public-safe architecture diagram](screenshots/public-safe-architecture.svg)
+
+```text
+Manual Trigger
+      |
+      v
+Set city, sector, country, max results
+      |
+      v
+Apify Google Maps scraper
+      |
+      v
+Clean business fields
+      |
+      v
+Mistral AI qualification
+      |
+      v
+Parse AI JSON output
+      |
+      v
+Append or update Google Sheets row
+```
 
 ---
 
-## Output Preview
+## Evidence
 
-![Blurred Google Sheets output with columns for company name, city, address, phone, website, category, rating, reviews count, company fit score, fit reason, and outreach message.](screenshots/google-sheets-output.jpg)
+### Static Workflow Canvas
 
-The screenshot uses blurred lead rows. Do not publish real prospect data, phone numbers, emails, or private customer lists.
+![n8n workflow canvas](screenshots/workflow-overview.png)
+
+### Google Sheets Output
+
+![Google Sheets output](screenshots/google-sheets-output.jpg)
+
+---
+
+## Workflow Logic
+
+| Step | Node | Purpose |
+| --- | --- | --- |
+| 1 | Manual Trigger | Starts the workflow for testing |
+| 2 | Edit Fields | Sets city, industry keyword, country, and result limit |
+| 3 | HTTP Request | Calls the Apify Google Maps scraper actor |
+| 4 | Code in JavaScript | Normalizes Apify output into clean lead fields |
+| 5 | AI Agent | Scores company fit and drafts an outreach opener |
+| 6 | Code in JavaScript1 | Parses AI output and merges it with lead data |
+| 7 | Google Sheets | Appends or updates the qualified lead row |
 
 ---
 
@@ -102,47 +147,76 @@ This keeps the automation useful for research and prioritization while avoiding 
 
 ---
 
-## Setup
+## Sample Data
 
-### Requirements
+Sample files are included to show the expected structure without exposing real prospect data.
 
-- n8n Cloud or self-hosted n8n
-- Apify account and API token
-- Mistral AI API key
-- Google account with Sheets access
+- [Sample lead output](sample-data/sample-leads.csv)
 
-### Import
-
-1. Open n8n.
-2. Create a new workflow.
-3. Import `workflow.json`.
-4. Add your Mistral and Google Sheets credentials.
-5. Replace the Apify token placeholder in the HTTP Request node URL.
-6. Select your Google Sheet and tab in the final Google Sheets node.
-
-### Configure Search
-
-In the `Edit Fields` node, set:
-
-| Field | Example |
-| --- | --- |
-| `city` | `London` |
-| `sector_keyword` | `dentist` |
-| `max_results` | `25` |
-| `country` | `GB` |
-
-The HTTP Request node uses those values to call the Apify Google Maps actor.
+All sample company names, contact details, scores, and messages are fabricated.
 
 ---
 
-## Security Notes
+## Tech Stack
 
-- The public workflow uses placeholders, not live tokens.
-- Do not commit real Apify tokens, Mistral API keys, Google credential IDs, or private Google Sheet IDs.
-- The sheet screenshot is blurred because lead data can include phone numbers, websites, and business contact details.
-- Review any newly exported n8n workflow before publishing it.
+| Area | Tool |
+| --- | --- |
+| Automation | n8n |
+| Scraping source | Apify Google Maps actor |
+| AI model | Mistral AI |
+| Data cleanup | n8n Code nodes |
+| Storage | Google Sheets |
+| Workflow pattern | API call, AI scoring, JSON parsing, append-or-update |
 
-See [docs/SECURITY.md](docs/SECURITY.md) for the public-safety checklist.
+---
+
+## Repository Structure
+
+```text
+AI-B2B-Lead-Qualification-Google-Maps-Scraper/
+|-- README.md
+|-- LICENSE
+|-- workflow.json
+|-- docs/
+|   |-- SECURITY.md
+|   |-- SETUP.md
+|   `-- WORKFLOW_EXPORT_CHECKLIST.md
+|-- sample-data/
+|   `-- sample-leads.csv
+`-- screenshots/
+    |-- google-sheets-output.jpg
+    |-- public-safe-architecture.svg
+    `-- workflow-overview.png
+```
+
+---
+
+## Privacy & Security
+
+This public repository is sanitized.
+
+- Real Apify tokens are not included.
+- Google Sheet IDs and tab IDs are replaced with placeholders.
+- n8n credential IDs and instance IDs are removed or replaced.
+- Lead rows in screenshots are blurred.
+- Sample data is fabricated.
+- No API keys, OAuth tokens, cookies, or credentials are included.
+
+See [SECURITY.md](docs/SECURITY.md) for the public-safety checklist.
+
+---
+
+## Setup
+
+To rebuild or import this workflow, configure these inside n8n:
+
+- Apify API token
+- Mistral AI credential
+- Google Sheets credential
+- Target city, country, and business category
+- Google Sheet and tab for storing leads
+
+Full setup notes are available in [SETUP.md](docs/SETUP.md).
 
 ---
 
@@ -153,17 +227,8 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the public-safety checklist.
 - Structured JSON parsing inside n8n Code nodes
 - Google Sheets used as a lightweight CRM
 - Deduplication through append-or-update by `company_name`
+- Human-reviewed outreach drafting
 - Public-safe workflow publishing with placeholders
-
----
-
-## Roadmap
-
-- Add multi-city batch mode
-- Add scheduled weekly runs
-- Add email enrichment through a third-party enrichment API
-- Send high-fit leads to Slack or email
-- Push qualified leads into HubSpot, Pipedrive, or Notion
 
 ---
 
@@ -177,12 +242,20 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the public-safety checklist.
 
 ---
 
-## License
+## Future Improvements
 
-MIT - free to use, modify, and share.
+- Add multi-city batch mode.
+- Add scheduled weekly runs.
+- Add email enrichment through a third-party enrichment API.
+- Add human review status before outreach.
+- Push qualified leads into HubSpot, Pipedrive, Airtable, or Notion.
 
 ---
 
 ## Author
 
-Built by **Akshay**.
+Built by Akshay Allam as an AI automation portfolio project.
+
+## License
+
+MIT License.
