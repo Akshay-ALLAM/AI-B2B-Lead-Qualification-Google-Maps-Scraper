@@ -10,6 +10,8 @@ The workflow takes a target city and business category, collects Google Maps bus
 
 ## Demo
 
+Narrated walkthrough (AI voice): [English](demo/walkthrough-en.mp4) | [Français, voix IA](demo/walkthrough-fr.mp4)
+
 ![n8n workflow overview](screenshots/workflow-overview.png)
 
 The workflow canvas shows the full automation path from search setup to Apify extraction, AI qualification, and Google Sheets storage.
