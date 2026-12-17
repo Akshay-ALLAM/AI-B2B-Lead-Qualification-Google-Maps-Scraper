@@ -1,5 +1,5 @@
 {
-  "name": "AI B2B Lead Qualification & Google Maps Scraper",
+  "name": "AI B2B Lead Qualification v2 (Google Maps)",
   "nodes": [
     {
       "parameters": {},
@@ -10,7 +10,30 @@
         0
       ],
       "id": "ccaa7245-f8bc-4de2-a00c-bae051323ef5",
-      "name": "When clicking 'Execute workflow'"
+      "name": "Run manually"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "cdcce734-68da-4cee-829d-c6f00b39218d",
+      "name": "Every Monday 8am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
     },
     {
       "parameters": {
@@ -39,6 +62,12 @@
               "name": "country",
               "value": "YOUR_COUNTRY",
               "type": "string"
+            },
+            {
+              "id": "a86a826d-5374-4c21-9d03-a1d6efeac3aa",
+              "name": "offer",
+              "value": "YOUR_OFFER_ONE_SENTENCE",
+              "type": "string"
             }
           ]
         },
@@ -47,66 +76,79 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        208,
-        0
+        240,
+        100
       ],
       "id": "56aeb920-eb7e-411d-b5d1-4afb0a900424",
-      "name": "Edit Fields"
+      "name": "Search settings"
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items?token=YOUR_APIFY_API_TOKEN",
+        "url": "https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Content-Type",
               "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_APIFY_API_TOKEN"
             }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "{\n  \"searchStringsArray\": [\n    \"={{ $json.sector_keyword + ' ' + $json.city }}\"\n  ],\n  \"maxCrawledPlacesPerSearch\": \"={{ $json.max_results }}\",\n  \"language\": \"en\",\n  \"countryCode\": \"={{ $json.country }}\"\n}",
-        "options": {}
+        "options": {
+          "timeout": 300000
+        }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        416,
-        0
+        480,
+        100
       ],
       "id": "364ae1b3-e6e8-4561-8128-1cd3b31aa8b1",
-      "name": "HTTP Request"
+      "name": "Apify Google Maps search",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
-        "jsCode": "const results = [];\n\nfor (const item of items) {\n  const dataArray = Array.isArray(item.json) ? item.json : [item.json];\n\n  for (const place of dataArray) {\n    if (!place || !place.title) continue;\n\n    results.push({\n      json: {\n        company_name: place.title || \"\",\n        city: place.city || \"\",\n        address: place.address || \"\",\n        phone: place.phone || place.phoneUnformatted || \"\",\n        email: place.email || \"\",\n        website: place.website || \"\",\n        category: place.categoryName || \"\",\n        rating: place.totalScore || \"\",\n        reviews_count: place.reviewsCount || \"\"\n      }\n    });\n  }\n}\n\nreturn results.length > 0 ? results : [{ json: {} }];"
+        "jsCode": "// Clean, validate and pre-score the raw Apify places\nconst seen = new Set();\nconst out = [];\nconst clean = (s) => String(s ?? '').replace(/\\s+/g, ' ').trim();\nconst domainOf = (u) => { try { return new URL(u).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } };\nconst phoneOf = (p) => { const d = clean(p).replace(/[^\\d+]/g, ''); return d.length >= 8 ? d : ''; };\nconst scrape_date = new Date().toISOString().slice(0, 10);\nlet skipped_closed = 0, skipped_dupe = 0;\n\nfor (const item of items) {\n  const list = Array.isArray(item.json) ? item.json : [item.json];\n  for (const p of list) {\n    if (!p || !p.title) continue;\n    if (p.permanentlyClosed || p.temporarilyClosed) { skipped_closed++; continue; }\n    const company_name = clean(p.title);\n    const city = clean(p.city);\n    const key = (company_name + '|' + clean(p.address)).toLowerCase();\n    if (seen.has(key)) { skipped_dupe++; continue; }\n    seen.add(key);\n\n    const rating = Number(p.totalScore) || 0;\n    const reviews = Number(p.reviewsCount) || 0;\n    const website = clean(p.website);\n    const phone = phoneOf(p.phone || p.phoneUnformatted);\n    const email = clean(p.email).toLowerCase();\n\n    // Rule score out of 50: demand signals (reviews), quality (rating), reachability (website, phone, email)\n    let rule = 0;\n    rule += reviews >= 200 ? 20 : reviews >= 100 ? 16 : reviews >= 50 ? 12 : reviews >= 20 ? 7 : reviews > 0 ? 3 : 0;\n    rule += rating >= 4.5 ? 10 : rating >= 4.0 ? 8 : rating >= 3.5 ? 5 : rating > 0 ? 2 : 0;\n    rule += website ? 10 : 0;\n    rule += phone ? 6 : 0;\n    rule += email ? 4 : 0;\n\n    const flags = [];\n    if (!website) flags.push('no_website');\n    if (!phone) flags.push('no_phone');\n    if (reviews < 20) flags.push('few_reviews');\n    if (rating && rating < 3.5) flags.push('low_rating');\n\n    out.push({ json: {\n      company_name, city,\n      address: clean(p.address), phone, email, website,\n      domain: domainOf(website),\n      category: clean(p.categoryName),\n      rating: rating || '', reviews_count: reviews || '',\n      rule_score: rule, flags: flags.join(', '),\n      scraped_at: scrape_date\n    }});\n  }\n}\nif (out.length === 0) return [];\n\nreturn out;\n"
       },
+      "id": "11645de0-7b13-41b4-b3c3-7dfeac534b9f",
+      "name": "Clean and pre-score leads",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        624,
-        0
-      ],
-      "id": "5cd685b2-e3f5-4a45-900e-760c380b4c10",
-      "name": "Code in JavaScript"
+        720,
+        100
+      ]
     },
     {
       "parameters": {
         "promptType": "define",
-        "text": "=You are a B2B lead qualification assistant. Evaluate whether this business is a good fit for outreach based on the available Google Maps data.\n\nTarget offer:\nReplace this sentence with the product or service you are selling before running the workflow.\n\nCompany data:\nName: {{ $json.company_name }}\nCity: {{ $json.city }}\nCategory: {{ $json.category }}\nRating: {{ $json.rating }}\nReviews count: {{ $json.reviews_count }}\nWebsite: {{ $json.website }}\n\nScoring rules:\n5 = excellent fit and high outreach priority\n4 = strong fit\n3 = possible fit, needs review\n2 = weak fit\n1 = not a fit\n\nReturn ONLY valid JSON with exactly these fields:\n{\n  \"company_fit_score\": <number 1-5>,\n  \"company_fit_reason\": \"<one sentence explaining the score>\",\n  \"outreach_message\": \"<one short personalized first-touch message>\"\n}\n\nNo markdown. No extra text. JSON only.",
+        "text": "=You are a careful B2B lead qualification assistant. Judge whether this business is a good prospect for the offer below, using only the data given. Do not invent facts about the business.\n\nOffer:\n{{ $('Search settings').first().json.offer }}\n\nBusiness:\nName: {{ $json.company_name }}\nCity: {{ $json.city }}\nCategory: {{ $json.category }}\nRating: {{ $json.rating }} ({{ $json.reviews_count }} reviews)\nWebsite: {{ $json.website || 'none' }}\nPhone: {{ $json.phone || 'none' }}\nFlags: {{ $json.flags || 'none' }}\n\nScoring rubric for company_fit_score (whole number):\n5 = clear match with the offer, active business with strong demand signals\n4 = good match, small doubts\n3 = possible match, needs a human look\n2 = weak match\n1 = not a match\n\nRules:\n- Base the score on category match and demand signals only.\n- best_channel must be one of: email, phone, website_form.\n- outreach_message: max 40 words, one specific detail from the data, no promises, no pressure.\n\nReturn ONLY valid JSON with exactly these fields:\n{\"company_fit_score\": <1-5>, \"company_fit_reason\": \"<one sentence>\", \"likely_pain_point\": \"<one short phrase>\", \"best_channel\": \"<email|phone|website_form>\", \"outreach_message\": \"<text>\"}\nNo markdown. No extra text.",
         "options": {}
       },
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 3.1,
       "position": [
-        864,
-        0
+        960,
+        100
       ],
       "id": "346c0b10-787c-4751-b034-802681ac54d2",
-      "name": "AI Agent"
+      "name": "AI qualifies each lead",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -116,8 +158,8 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatMistralCloud",
       "typeVersion": 1,
       "position": [
-        896,
-        208
+        960,
+        320
       ],
       "id": "8abedb08-318c-4d3a-9967-dfc5f9faac82",
       "name": "Mistral Cloud Chat Model",
@@ -130,16 +172,16 @@
     },
     {
       "parameters": {
-        "jsCode": "const results = [];\n\nfor (let i = 0; i < items.length; i++) {\n  const item = items[i];\n  const company = $('Code in JavaScript').all()[i]?.json || {};\n\n  let raw = item.json.output || '{}';\n  raw = raw.replace(/```json/g, '').replace(/```/g, '').trim();\n\n  let ai;\n  try {\n    ai = JSON.parse(raw);\n  } catch (error) {\n    ai = {\n      company_fit_score: '',\n      company_fit_reason: 'AI response could not be parsed as JSON. Review this lead manually.',\n      outreach_message: ''\n    };\n  }\n\n  results.push({\n    json: {\n      company_name: company.company_name || '',\n      city: company.city || '',\n      address: company.address || '',\n      phone: company.phone || '',\n      email: company.email || '',\n      website: company.website || '',\n      category: company.category || '',\n      rating: company.rating || '',\n      reviews_count: company.reviews_count || '',\n      company_fit_score: ai.company_fit_score || '',\n      company_fit_reason: ai.company_fit_reason || '',\n      outreach_message: ai.outreach_message || '',\n      status: 'New'\n    }\n  });\n}\n\nreturn results;"
+        "jsCode": "// Parse the AI answer, validate it, combine with the rule score -> priority 0-100 and tier\nconst results = [];\nconst base = $('Clean and pre-score leads').all();\nconst clamp = (n, a, b) => Math.min(b, Math.max(a, n));\n\nfor (let i = 0; i < items.length; i++) {\n  const company = base[i]?.json || {};\n  let raw = String(items[i].json.output ?? items[i].json.text ?? '{}');\n  raw = raw.replace(/```json/gi, '').replace(/```/g, '').trim();\n  const start = raw.indexOf('{'), end = raw.lastIndexOf('}');\n  if (start >= 0 && end > start) raw = raw.slice(start, end + 1);\n\n  let ai = null, parse_ok = true;\n  try { ai = JSON.parse(raw); } catch (e) { parse_ok = false; }\n  let score = Number(ai?.company_fit_score);\n  if (!Number.isFinite(score) || score < 1 || score > 5) { parse_ok = false; score = 0; }\n  score = Math.round(score);\n\n  const rule = Number(company.rule_score) || 0;\n  // 50% AI fit (1-5 -> 0-50) + 50% rule score (0-50)\n  const priority = parse_ok ? clamp(Math.round(score * 10 + rule), 0, 100) : Math.round(rule);\n  const tier = !parse_ok ? 'REVIEW' : priority >= 75 ? 'HOT' : priority >= 55 ? 'WARM' : 'COLD';\n\n  results.push({ json: {\n    company_name: company.company_name, city: company.city, address: company.address,\n    phone: company.phone, email: company.email, website: company.website, domain: company.domain,\n    category: company.category, rating: company.rating, reviews_count: company.reviews_count,\n    flags: company.flags,\n    company_fit_score: parse_ok ? score : '',\n    company_fit_reason: parse_ok ? String(ai.company_fit_reason || '').slice(0, 300) : 'AI answer could not be read. Review this lead by hand.',\n    pain_point: parse_ok ? String(ai.likely_pain_point || '').slice(0, 200) : '',\n    best_channel: parse_ok ? String(ai.best_channel || '').toLowerCase() : '',\n    outreach_message: parse_ok ? String(ai.outreach_message || '').slice(0, 500) : '',\n    rule_score: rule, priority_score: priority, tier,\n    status: 'New', scraped_at: company.scraped_at\n  }});\n}\nreturn results;\n"
       },
+      "id": "00d0441d-952b-4969-92b2-464ae3f25a61",
+      "name": "Parse, validate and rank",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1216,
-        0
-      ],
-      "id": "9b33183f-43a7-4b94-b278-03c1a9e58195",
-      "name": "Code in JavaScript1"
+        1200,
+        100
+      ]
     },
     {
       "parameters": {
@@ -162,7 +204,8 @@
           "mappingMode": "autoMapInputData",
           "value": {},
           "matchingColumns": [
-            "company_name"
+            "company_name",
+            "city"
           ],
           "schema": [
             {
@@ -220,6 +263,15 @@
               "canBeUsedToMatch": true
             },
             {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
               "id": "category",
               "displayName": "category",
               "required": false,
@@ -247,6 +299,15 @@
               "canBeUsedToMatch": true
             },
             {
+              "id": "flags",
+              "displayName": "flags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
               "id": "company_fit_score",
               "displayName": "company_fit_score",
               "required": false,
@@ -265,6 +326,24 @@
               "canBeUsedToMatch": true
             },
             {
+              "id": "pain_point",
+              "displayName": "pain_point",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "best_channel",
+              "displayName": "best_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
               "id": "outreach_message",
               "displayName": "outreach_message",
               "required": false,
@@ -274,8 +353,44 @@
               "canBeUsedToMatch": true
             },
             {
+              "id": "rule_score",
+              "displayName": "rule_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority_score",
+              "displayName": "priority_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
               "id": "status",
               "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scraped_at",
+              "displayName": "scraped_at",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -291,59 +406,104 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        1632,
-        0
+        1440,
+        100
       ],
       "id": "44ad4b87-9098-436c-9481-3f05837679c8",
-      "name": "Append or update row in sheet",
+      "name": "Save lead to sheet",
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "",
           "name": ""
         }
       }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One email with all HOT leads of this run (none -> stop, no empty email)\nconst hot = items.map(i => i.json).filter(l => l.tier === 'HOT')\n  .sort((a, b) => b.priority_score - a.priority_score);\nif (hot.length === 0) return [];\nconst esc = (s) => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nconst rows = hot.slice(0, 15).map(l =>\n  `<tr><td><b>${esc(l.company_name)}</b><br>${esc(l.city)} - ${esc(l.category)}</td>` +\n  `<td>${esc(l.priority_score)}</td><td>${esc(l.company_fit_reason)}</td></tr>`).join('');\nconst html = `<p>${hot.length} hot lead(s) found in this run. Review them in the sheet before any contact.</p>` +\n  `<table border=\"1\" cellpadding=\"6\" style=\"border-collapse:collapse\"><tr><th>Lead</th><th>Priority</th><th>Why</th></tr>${rows}</table>`;\nreturn [{ json: { subject: `Hot leads: ${hot.length} new`, html } }];\n"
+      },
+      "id": "328c7219-4632-4c8b-a84d-ff8318fea3f6",
+      "name": "Hot-lead digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "you@example.com",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "e7c810da-c9d0-49e7-a044-7d5e668265b3",
+      "name": "Email hot leads",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1920,
+        100
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
     }
   ],
-  "pinData": {},
   "connections": {
-    "When clicking 'Execute workflow'": {
+    "Run manually": {
       "main": [
         [
           {
-            "node": "Edit Fields",
+            "node": "Search settings",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Edit Fields": {
+    "Every Monday 8am": {
       "main": [
         [
           {
-            "node": "HTTP Request",
+            "node": "Search settings",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "HTTP Request": {
+    "Search settings": {
       "main": [
         [
           {
-            "node": "Code in JavaScript",
+            "node": "Apify Google Maps search",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Code in JavaScript": {
+    "Apify Google Maps search": {
       "main": [
         [
           {
-            "node": "AI Agent",
+            "node": "Clean and pre-score leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean and pre-score leads": {
+      "main": [
+        [
+          {
+            "node": "AI qualifies each lead",
             "type": "main",
             "index": 0
           }
@@ -354,29 +514,51 @@
       "ai_languageModel": [
         [
           {
-            "node": "AI Agent",
+            "node": "AI qualifies each lead",
             "type": "ai_languageModel",
             "index": 0
           }
         ]
       ]
     },
-    "AI Agent": {
+    "AI qualifies each lead": {
       "main": [
         [
           {
-            "node": "Code in JavaScript1",
+            "node": "Parse, validate and rank",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Code in JavaScript1": {
+    "Parse, validate and rank": {
       "main": [
         [
           {
-            "node": "Append or update row in sheet",
+            "node": "Save lead to sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save lead to sheet": {
+      "main": [
+        [
+          {
+            "node": "Hot-lead digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot-lead digest": {
+      "main": [
+        [
+          {
+            "node": "Email hot leads",
             "type": "main",
             "index": 0
           }
@@ -390,12 +572,6 @@
     "binaryMode": "separate",
     "availableInMCP": false
   },
-  "meta": {
-    "templateCredsSetupCompleted": true,
-    "instanceId": "YOUR_N8N_INSTANCE_ID"
-  },
   "nodeGroups": [],
-  "tags": [],
-  "id": "YOUR_N8N_WORKFLOW_ID",
-  "versionId": "YOUR_N8N_VERSION_ID"
+  "tags": []
 }

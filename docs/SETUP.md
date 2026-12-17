@@ -16,7 +16,7 @@ You need:
 Create a Google Sheet tab called `Leads` with this header row:
 
 ```text
-company_name | city | address | phone | email | website | category | rating | reviews_count | company_fit_score | company_fit_reason | outreach_message | status
+company_name | city | address | phone | email | website | domain | category | rating | reviews_count | flags | company_fit_score | company_fit_reason | pain_point | best_channel | outreach_message | rule_score | priority_score | tier | status | scraped_at
 ```
 
 Recommended formatting:
